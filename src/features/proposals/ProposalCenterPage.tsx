@@ -17,6 +17,8 @@ import {
   prospectStatuses,
 } from "../prospects/prospectOptions";
 import type { Prospect, ProposalStatus } from "../../lib/types";
+import { generateProposalHybrid } from "../../lib/proposalGenerator";
+import { previewDemoHybrid } from "../../lib/previewDemo";
 
 interface ProposalState {
   prospectId: string;
@@ -77,23 +79,14 @@ export function ProposalCenterPage() {
     setState(prospect.id, { generating: true, error: "" });
 
     try {
-      const res = await fetch("/api/generate-proposal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          business_name: prospect.business_name,
-          package_type: prospect.package_type,
-          monthly_price: prospect.monthly_price,
-          setup_fee: prospect.setup_fee,
-          add_ons: prospect.add_ons,
-          demo_preview_url: prospect.preview_url || "",
-        }),
+      const data = await generateProposalHybrid({
+        business_name: prospect.business_name,
+        package_type: prospect.package_type,
+        monthly_price: prospect.monthly_price ?? undefined,
+        setup_fee: prospect.setup_fee ?? undefined,
+        add_ons: prospect.add_ons,
+        demo_preview_url: prospect.preview_url || "",
       });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Failed to generate proposal");
-      }
 
       await updateProspect(prospect.id, {
         proposal_status: "drafted" as ProposalStatus,
@@ -353,18 +346,24 @@ export function ProposalCenterPage() {
                         )}
 
                         {prospect.preview_url && (
-                          <a
+                          <button
                             className="secondary-button"
-                            href={
-                              prospect.preview_url.startsWith("/")
-                                ? prospect.preview_url
-                                : prospect.preview_url
-                            }
-                            target="_blank"
-                            rel="noreferrer"
+                            type="button"
+                            onClick={() => {
+                              const slug = slugForProspect(prospect);
+                              if (!previewDemoHybrid(slug)) {
+                                window.open(
+                                  prospect.preview_url.startsWith("/")
+                                    ? prospect.preview_url
+                                    : prospect.preview_url,
+                                  "_blank",
+                                  "noopener,noreferrer"
+                                );
+                              }
+                            }}
                           >
                             <ExternalLink size={14} /> View Demo
-                          </a>
+                          </button>
                         )}
                       </div>
                     </div>

@@ -24,6 +24,9 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useProspects } from "./ProspectsContext";
 import { demoStatuses, labelFor, prospectStatuses, proposalStatuses } from "./prospectOptions";
 import type { Prospect, ProspectStatus, DemoStatus, ProposalStatus } from "../../lib/types";
+import { generateDemoHybrid } from "../../lib/demoGenerator";
+import { generateOutreachHybrid } from "../../lib/outreachGenerator";
+import { previewDemoHybrid, getDemoBlobUrl } from "../../lib/previewDemo";
 
 function draftSnapshot(value: unknown): string {
   return JSON.stringify(value || {});
@@ -324,24 +327,15 @@ export function ProspectWorkspacePage() {
           : prospect.preview_url
         : "";
 
-      const res = await fetch("/api/generate-outreach", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          business_name: prospect.business_name,
-          owner_name: prospect.owner_name,
-          preview_url: previewUrl,
-          package_type: prospect.package_type,
-          monthly_price: prospect.monthly_price,
-          setup_fee: prospect.setup_fee,
-          category: prospect.category,
-        }),
+      const data = await generateOutreachHybrid({
+        business_name: prospect.business_name,
+        owner_name: prospect.owner_name,
+        preview_url: previewUrl,
+        package_type: prospect.package_type,
+        monthly_price: prospect.monthly_price ?? undefined,
+        setup_fee: prospect.setup_fee ?? undefined,
+        category: prospect.category,
       });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Failed to generate outreach message");
-      }
 
       setOutreachState({
         subject: data.subject,
@@ -412,16 +406,7 @@ export function ProspectWorkspacePage() {
         demo_status: "building" as DemoStatus,
       } as Partial<Prospect>);
 
-      const res = await fetch("/api/generate-demo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prospect }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Generation failed");
-      }
+      const data = await generateDemoHybrid(prospect);
 
       await patch({
         demo_site_html: data.html,
@@ -454,12 +439,23 @@ export function ProspectWorkspacePage() {
     return `/demo/${slug}`;
   }
 
+  function handleOpenPreview(p: Prospect) {
+    const slug = p.slug || p.id;
+    if (!previewDemoHybrid(slug)) {
+      window.open(getDemoLink(p), "_blank", "noopener,noreferrer");
+    }
+  }
+
   function handleCopyDemoLink() {
     if (!prospect) return;
-    const fullUrl = `${window.location.origin}${getDemoLink(prospect)}`;
-    navigator.clipboard.writeText(fullUrl).then(() => {
+    const slug = prospect.slug || prospect.id;
+    const blobUrl = getDemoBlobUrl(slug);
+    const textToCopy = blobUrl || `${window.location.origin}${getDemoLink(prospect)}`;
+    navigator.clipboard.writeText(textToCopy).then(() => {
       setDemoCopied(true);
       setTimeout(() => setDemoCopied(false), 2000);
+    }).catch(() => {
+      setDemoCopied(false);
     });
   }
 
@@ -810,14 +806,13 @@ export function ProspectWorkspacePage() {
                   {/* Preview demo */}
                   {prospect.demo_site_html && (
                     <>
-                      <a
+                      <button
                         className="secondary-button full-width"
-                        href={getDemoLink(prospect)}
-                        target="_blank"
-                        rel="noreferrer"
+                        type="button"
+                        onClick={() => handleOpenPreview(prospect)}
                       >
                         <ExternalLink size={16} /> Preview Demo
-                      </a>
+                      </button>
                       <button
                         className="secondary-button full-width"
                         type="button"

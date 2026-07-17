@@ -13,6 +13,8 @@ import {
 import { useProspects } from "../prospects/ProspectsContext";
 import { labelFor, demoStatuses } from "../prospects/prospectOptions";
 import type { Prospect, DemoStatus } from "../../lib/types";
+import { generateOutreachHybrid } from "../../lib/outreachGenerator";
+import { previewDemoHybrid } from "../../lib/previewDemo";
 
 type Tab = "ready" | "sent";
 
@@ -72,24 +74,15 @@ export function OutreachPage() {
           : prospect.preview_url
         : "";
 
-      const res = await fetch("/api/generate-outreach", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          business_name: prospect.business_name,
-          owner_name: prospect.owner_name,
-          preview_url: previewUrl,
-          package_type: prospect.package_type,
-          monthly_price: prospect.monthly_price,
-          setup_fee: prospect.setup_fee,
-          category: prospect.category,
-        }),
+      const data = await generateOutreachHybrid({
+        business_name: prospect.business_name,
+        owner_name: prospect.owner_name,
+        preview_url: previewUrl,
+        package_type: prospect.package_type,
+        monthly_price: prospect.monthly_price ?? undefined,
+        setup_fee: prospect.setup_fee ?? undefined,
+        category: prospect.category,
       });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Failed to generate message");
-      }
 
       setMessage(prospect.id, {
         generating: false,
@@ -250,18 +243,24 @@ export function OutreachPage() {
                   </div>
                   <div className="outreach-card-actions">
                     {prospect.preview_url && (
-                      <a
+                      <button
                         className="secondary-button"
-                        href={
-                          prospect.preview_url.startsWith("/")
-                            ? prospect.preview_url
-                            : prospect.preview_url
-                        }
-                        target="_blank"
-                        rel="noreferrer"
+                        type="button"
+                        onClick={() => {
+                          const slug = slugForProspect(prospect);
+                          if (!previewDemoHybrid(slug)) {
+                            window.open(
+                              prospect.preview_url.startsWith("/")
+                                ? prospect.preview_url
+                                : prospect.preview_url,
+                              "_blank",
+                              "noopener,noreferrer"
+                            );
+                          }
+                        }}
                       >
                         <ExternalLink size={14} /> Preview Demo
-                      </a>
+                      </button>
                     )}
                     {!hasMessage && !isSent && (
                       <button

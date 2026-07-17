@@ -13,6 +13,8 @@ import {
 import { useProspects } from "../prospects/ProspectsContext";
 import type { Prospect, DemoStatus } from "../../lib/types";
 import { labelFor } from "../prospects/prospectOptions";
+import { generateDemoHybrid } from "../../lib/demoGenerator";
+import { previewDemoHybrid, copyDemoBlobUrl, getDemoBlobUrl } from "../../lib/previewDemo";
 
 const demoStatuses = [
   { value: "not_started", label: "Not Started" },
@@ -57,17 +59,8 @@ export function DemoBuilderPage() {
         demo_status: "building" as DemoStatus,
       } as Partial<Prospect>);
 
-      const res = await fetch("/api/generate-demo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prospect }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Generation failed");
-      }
+      // Generate client-side (with server fallback via hybrid)
+      const data = await generateDemoHybrid(prospect);
 
       // Update prospect with generated demo
       await updateProspect(prospect.id, {
@@ -125,18 +118,38 @@ export function DemoBuilderPage() {
     });
   }
 
-  function copyDemoLink(url: string) {
-    const fullUrl = `${window.location.origin}${url}`;
-    navigator.clipboard.writeText(fullUrl).then(() => {
-      setCopied(url);
-      setTimeout(() => setCopied(null), 2000);
-    });
-  }
-
   function getDemoLink(prospect: Prospect): string {
     if (prospect.preview_url) return prospect.preview_url;
     const slug = slugForProspect(prospect);
     return `/demo/${slug}`;
+  }
+
+  function handleOpenPreview(prospect: Prospect) {
+    const slug = slugForProspect(prospect);
+    if (!previewDemoHybrid(slug)) {
+      // Fallback: open server-side route (works when server is running)
+      window.open(getDemoLink(prospect), "_blank", "noopener,noreferrer");
+    }
+  }
+
+  function handleCopyDemoLink(prospect: Prospect) {
+    const slug = slugForProspect(prospect);
+    // Try Blob URL first, fall back to the server-style URL
+    const blobUrl = getDemoBlobUrl(slug);
+    (blobUrl
+      ? navigator.clipboard.writeText(blobUrl)
+      : copyDemoBlobUrl(slug)
+    ).then(() => {
+      setCopied(slug);
+      setTimeout(() => setCopied(null), 2000);
+    }).catch(() => {
+      // Clipboard API may fail — copy the server route as fallback
+      const url = `${window.location.origin}${getDemoLink(prospect)}`;
+      navigator.clipboard.writeText(url).then(() => {
+        setCopied(slug);
+        setTimeout(() => setCopied(null), 2000);
+      });
+    });
   }
 
   function statusBadge(status: string) {
@@ -289,7 +302,6 @@ export function DemoBuilderPage() {
           ) : (
             <div className="table-list mt-4">
               {readyProspects.map((prospect) => {
-                const demoLink = getDemoLink(prospect);
                 const slug = slugForProspect(prospect);
                 return (
                   <div className="prospect-row" key={prospect.id}>
@@ -304,23 +316,22 @@ export function DemoBuilderPage() {
                         : "Not yet sent"}
                     </span>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      <a
-                        className="secondary-button"
-                        href={demoLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{ fontSize: "0.82rem", padding: "8px 12px" }}
-                      >
-                        <ExternalLink size={14} /> Open
-                      </a>
                       <button
                         className="secondary-button"
                         type="button"
                         style={{ fontSize: "0.82rem", padding: "8px 12px" }}
-                        onClick={() => copyDemoLink(demoLink)}
+                        onClick={() => handleOpenPreview(prospect)}
+                      >
+                        <ExternalLink size={14} /> Open
+                      </button>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        style={{ fontSize: "0.82rem", padding: "8px 12px" }}
+                        onClick={() => handleCopyDemoLink(prospect)}
                       >
                         <Copy size={14} />{" "}
-                        {copied === demoLink ? "Copied!" : "Copy Link"}
+                        {copied === slug ? "Copied!" : "Copy Link"}
                       </button>
                       {prospect.demo_status !== "sent" && (
                         <button

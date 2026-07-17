@@ -112,6 +112,13 @@ export function DiscoveryPage() {
         body: JSON.stringify({ location: loc, category: cat }),
       });
 
+      // If the server isn't running (e.g., GitHub Pages), the fetch may return
+      // a 404 HTML page or fail. Handle both cases gracefully.
+      if (res.status === 404) {
+        setError("server_unavailable");
+        return;
+      }
+
       const data = (await res.json()) as DiscoveryResponse & {
         demo?: boolean;
         message?: string;
@@ -130,7 +137,8 @@ export function DiscoveryPage() {
 
       setResults(data);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Network error");
+      // Network error or JSON parse error — likely server unavailable
+      setError("server_unavailable");
     } finally {
       setLoading(false);
     }
@@ -305,7 +313,29 @@ export function DiscoveryPage() {
       )}
 
       {/* Error state */}
-      {error && (
+      {error === "server_unavailable" && (
+        <section className="panel">
+          <div className="discovery-notice" style={{ background: "rgba(245,158,11,0.08)", borderColor: "rgba(245,158,11,0.3)" }}>
+            <AlertCircle size={18} style={{ color: "var(--warning)" }} />
+            <div>
+              <strong>Server Not Available</strong>
+              <p>
+                Prospect Discovery requires the server to be running. In GitHub
+                Pages mode, use the local development server or add prospects
+                manually.
+              </p>
+            </div>
+          </div>
+          <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
+            <Link className="primary-button" to="/prospects">
+              <Store size={16} /> Add Prospect Manually
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* General error state */}
+      {error && error !== "server_unavailable" && (
         <div className="discovery-error">
           <AlertCircle size={18} />
           <div>
@@ -528,6 +558,11 @@ export function DiscoveryPage() {
             <p className="text-sm text-gray-500">
               Powered by Google Places API. Results are temporary until imported.
             </p>
+            <div style={{ marginTop: 16 }}>
+              <Link className="secondary-button" to="/prospects">
+                <Store size={16} /> Add Prospect Manually
+              </Link>
+            </div>
           </div>
         </section>
       )}
